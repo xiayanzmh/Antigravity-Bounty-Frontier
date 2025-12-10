@@ -1,122 +1,143 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { useAuth } from '../services/auth';
-import { Input } from '../components/ui/Input';
-import { Button } from '../components/ui/Button';
-import { UserRole } from '../services/store';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
-const COMMON_SKILLS = [
-    "React", "TypeScript", "Python", "Node.js", "Firebase",
-    "UI/UX Design", "Machine Learning", "Mobile Dev", "DevOps"
-];
-
-export default function Register() {
-    const [step, setStep] = useState<1 | 2>(1);
-    const [formData, setFormData] = useState({
-        name: '',
-        email: '',
-        role: 'proposer' as UserRole,
-        skills: [] as string[]
-    });
-
-    const { register } = useAuth();
+const Register = () => {
     const navigate = useNavigate();
+    const { signUp } = useAuth();
+    const [formData, setFormData] = useState({
+        email: '',
+        password: '',
+        confirmPassword: '',
+        name: ''
+    });
+    const [error, setError] = useState('');
+    const [loading, setLoading] = useState(false);
 
-    const handleSkillToggle = (skill: string) => {
-        setFormData(prev => ({
-            ...prev,
-            skills: prev.skills.includes(skill)
-                ? prev.skills.filter(s => s !== skill)
-                : [...prev.skills, skill]
-        }));
-    };
-
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (step === 1) {
-            setStep(2);
-        } else {
-            register(formData);
-            navigate(formData.role === 'developer' ? '/developer/market' : '/proposer/dashboard');
+
+        // Validation
+        if (formData.password !== formData.confirmPassword) {
+            setError('Passwords do not match');
+            return;
+        }
+
+        if (formData.password.length < 6) {
+            setError('Password must be at least 6 characters');
+            return;
+        }
+
+        try {
+            setError('');
+            setLoading(true);
+            await signUp(formData.email, formData.password);
+            // TODO: Save user name to Firestore
+            navigate('/select-role');
+        } catch (err: any) {
+            console.error('Registration error:', err);
+            if (err.code === 'auth/email-already-in-use') {
+                setError('Email already in use');
+            } else if (err.code === 'auth/invalid-email') {
+                setError('Invalid email address');
+            } else if (err.code === 'auth/weak-password') {
+                setError('Password is too weak');
+            } else {
+                setError('Failed to create account. Please try again.');
+            }
+        } finally {
+            setLoading(false);
         }
     };
 
-    return (
-        <div className="max-w-md mx-auto mt-20 p-8 border border-slate-800 rounded-xl bg-slate-900/50 backdrop-blur-sm">
-            <h2 className="text-2xl font-bold mb-6 text-center">
-                {step === 1 ? 'Create Account' : (formData.role === 'developer' ? 'Your Expertise' : 'Complete Profile')}
-            </h2>
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setFormData({
+            ...formData,
+            [e.target.name]: e.target.value
+        });
+    };
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-                {step === 1 ? (
-                    <>
-                        <Input
-                            label="Full Name"
-                            value={formData.name}
-                            onChange={(e) => setFormData(e.target.value ? { ...formData, name: e.target.value } : formData)}
-                            required
-                        />
-                        <Input
-                            label="Email"
-                            type="email"
-                            value={formData.email}
-                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            required
-                        />
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium text-slate-300">I am a...</label>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div
-                                    onClick={() => setFormData({ ...formData, role: 'proposer' })}
-                                    className={`cursor-pointer p-4 border rounded-lg text-center transition-all ${formData.role === 'proposer' ? 'border-brand-primary bg-brand-primary/10 text-brand-primary' : 'border-slate-700 hover:border-slate-600'}`}
-                                >
-                                    <p className="font-bold">Proposer</p>
-                                    <p className="text-xs text-slate-400 mt-1">I have a vision</p>
-                                </div>
-                                <div
-                                    onClick={() => setFormData({ ...formData, role: 'developer' })}
-                                    className={`cursor-pointer p-4 border rounded-lg text-center transition-all ${formData.role === 'developer' ? 'border-brand-accent bg-brand-accent/10 text-brand-accent' : 'border-slate-700 hover:border-slate-600'}`}
-                                >
-                                    <p className="font-bold">Developer</p>
-                                    <p className="text-xs text-slate-400 mt-1">I can build it</p>
-                                </div>
-                            </div>
-                        </div>
-                    </>
-                ) : (
-                    <>
-                        {formData.role === 'developer' ? (
-                            <div className="space-y-3">
-                                <label className="text-sm font-medium text-slate-300">Select your Skills</label>
-                                <div className="flex flex-wrap gap-2">
-                                    {COMMON_SKILLS.map(skill => (
-                                        <button
-                                            type="button"
-                                            key={skill}
-                                            onClick={() => handleSkillToggle(skill)}
-                                            className={`px-3 py-1 rounded-full text-sm border transition-all ${formData.skills.includes(skill)
-                                                    ? 'bg-brand-accent text-white border-brand-accent'
-                                                    : 'bg-transparent text-slate-400 border-slate-700 hover:border-slate-500'
-                                                }`}
-                                        >
-                                            {skill}
-                                        </button>
-                                    ))}
-                                </div>
-                                {formData.skills.length === 0 && <p className="text-xs text-yellow-500">Please select at least one skill</p>}
-                            </div>
-                        ) : (
-                            <div className="text-center py-4">
-                                <p className="text-slate-400">As a proposer, you're all set! Ready to launch your first mission?</p>
-                            </div>
-                        )}
-                    </>
+    return (
+        <div className="auth-container">
+            <div className="auth-card">
+                <h1 className="auth-title">Join the Guild</h1>
+                <p className="auth-subtitle">Create your account to get started</p>
+
+                {error && (
+                    <div className="error-message">
+                        {error}
+                    </div>
                 )}
 
-                <Button type="submit" className="w-full">
-                    {step === 1 ? 'Next' : 'Complete Setup'}
-                </Button>
-            </form>
+                <form onSubmit={handleSubmit} className="auth-form">
+                    <div className="form-group">
+                        <label htmlFor="name">Full Name</label>
+                        <input
+                            type="text"
+                            id="name"
+                            name="name"
+                            value={formData.name}
+                            onChange={handleChange}
+                            className="terminal-input"
+                            required
+                            disabled={loading}
+                        />
+                    </div>
+
+                    <div className="form-group">
+                        <label htmlFor="email">Email</label>
+                        <input
+                            type="email"
+                            id="email"
+                            name="email"
+                            value={formData.email}
+                            onChange={handleChange}
+                            className="terminal-input"
+                            required
+                            disabled={loading}
+                        />
+                    </div>
+
+                    <div className="form-group">
+                        <label htmlFor="password">Password</label>
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            value={formData.password}
+                            onChange={handleChange}
+                            className="terminal-input"
+                            required
+                            disabled={loading}
+                            minLength={6}
+                        />
+                    </div>
+
+                    <div className="form-group">
+                        <label htmlFor="confirmPassword">Confirm Password</label>
+                        <input
+                            type="password"
+                            id="confirmPassword"
+                            name="confirmPassword"
+                            value={formData.confirmPassword}
+                            onChange={handleChange}
+                            className="terminal-input"
+                            required
+                            disabled={loading}
+                        />
+                    </div>
+
+                    <button type="submit" className="btn-primary full-width" disabled={loading}>
+                        {loading ? 'Creating Account...' : 'Create Account'}
+                    </button>
+                </form>
+
+                <p className="auth-footer">
+                    Already have an account? <Link to="/login" className="auth-link">Login</Link>
+                </p>
+            </div>
         </div>
     );
-}
+};
+
+export default Register;
